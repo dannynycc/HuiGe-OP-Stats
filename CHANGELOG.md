@@ -1,5 +1,16 @@
 # Changelog
 
+## [v0.15.0] - 2026-12-15 17:15
+
+> Claude 2026-12-15 17:15 +08:00
+
+### 新增：S&P 500 vs 125 日均線
+
+- **走勢圖**：下拉選單新增「S&P 500 vs 125 日均線」（`chart.html?category=us_ma125`）：上圖 S&P 500 與 125 日均線同一刻度；
+  下圖 S&P 500 ↔ 離 125 日均線 %（畫 0 線）。即 CNN Fear & Greed「市場動能」那張圖的內容，用 Yahoo 收盤自算
+  （和 CNN 的 125 日均線比對 2020-07 起 1,613 天，最大差 0.03%）。
+- **資料**：comprehensive JSON 多一欄 `us_spx_ma125`；`makeMultiRightPanel` 的 `extra` 多 `sameScale`、`leftSolid`。
+
 ## [v0.14.1] - 2026-12-15 17:00
 
 > Claude 2026-12-15 17:00 +08:00

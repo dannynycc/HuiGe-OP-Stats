@@ -161,6 +161,7 @@ def sentiment_frame() -> pd.DataFrame:
     d = idx.join(br, how="left")
     out = pd.DataFrame(index=d.index)
     out["us_spx"] = d.spx
+    out["us_spx_ma125"] = d.spx.rolling(125).mean()   # Claude 2026-12-15 17:10：和 CNN 市場動能的 125 日均線一致（2020-07 起最大差 0.03%）
     out["us_mom_pct"] = (d.spx / d.spx.rolling(125).mean() - 1) * 100
     out["us_strength"] = (d.new_hi - d.new_lo) / d.n * 100
     tot = d.adv_vol + d.dec_vol
@@ -180,7 +181,7 @@ def sentiment_frame() -> pd.DataFrame:
     return out
 
 
-US_KEYS = ("us_date", "us_spx", "us_mom_pct", "us_strength", "us_breadth", "us_vix",
+US_KEYS = ("us_date", "us_spx", "us_spx_ma125", "us_mom_pct", "us_strength", "us_breadth", "us_vix",
            "us_vix_rel", "us_safe_pp", "us_junk_pp", "us_fg")
 
 

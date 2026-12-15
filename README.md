@@ -158,7 +158,7 @@ POST body: `queryDate=YYYY/MM/DD&commodityId=&MarketCode=0&queryType=1`
 
 | 欄位 | 對應 CNN 成分 | 算法 |
 |---|---|---|
-| `us_mom_pct` | 市場動能 | S&P 500 ÷ 125 日均線 − 1（%） |
+| `us_mom_pct` | 市場動能 | S&P 500 ÷ 125 日均線 − 1（%）；均線本身在 `us_spx_ma125`（v0.15.0 起，走勢圖 `?category=us_ma125`） |
 | `us_strength` | 股價強度 | S&P 500 成分股收盤創 52 週新高家數 − 新低家數，÷ 家數（%） |
 | `us_breadth` | 股價廣度 | 成分股上漲量 vs 下跌量的 McClellan 總和指標（起點 2019，只看相對高低） |
 | `us_vix` / `us_vix_rel` | 市場波動 | VIX；VIX ÷ 50 日均線 − 1（%） |

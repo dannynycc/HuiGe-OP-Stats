@@ -143,6 +143,7 @@
     <option value="amp_vix">每日振幅 + 台指VIX</option>
     <option value="us_fg">美股恐懼貪婪（自算）</option>
     <option value="us_width">美股寬度（MMTW 快／S5FI 慢）</option>
+    <option value="us_ma125">S&amp;P 500 vs 125 日均線</option>
   </select>
   <span class="muted">走勢圖 · 2020-01-02 ~ today</span>
   <div class="mode-bar" id="modeBar">
@@ -214,6 +215,10 @@ const COLOR = {
   // Claude 2026-12-15 16:40 +08:00: us_width
   mmtw:       "#2563eb",  // 藍 = 快 MMTW
   s5fi:       "#7c3aed",  // 紫 = 慢 S5FI
+  // Claude 2026-12-15 17:10 +08:00: us_ma125
+  spxSolid:   "#1f2937",  // 深灰實線 = S&P 500
+  ma125:      "#ea580c",  // 橘 = 125 日均線
+  momPct:     "#2563eb",  // 藍 = 離均線 %
 };
 
 let plots = [];   // 目前活著的 uPlot instances (resize 用)
@@ -925,6 +930,7 @@ const idxAxisVals = xs => (u, vals) => {
 
 // extra（Claude 2026-12-15 16:40 +08:00，選用）：{ rightRange: [lo, hi], hlines: [{ v, label, color }] }
 //   rightRange 固定右軸範圍；hlines 在右軸畫水平虛線＋右側文字（寬度門檻用）。
+//   sameScale（Claude 2026-12-15 17:10）：右邊的線改畫在左軸刻度上、不顯示右軸（指數 vs 均線用）；leftSolid：左線畫實線。
 function makeMultiRightPanel(container, title, size, xs, left, rights, rightFmt, syncKey, extra) {
   const panel = document.createElement("div");
   panel.className = "panel";
@@ -945,13 +951,13 @@ function makeMultiRightPanel(container, title, size, xs, left, rights, rightFmt,
       { values: idxAxisVals(xs), space: 90, incrs: [1, 2, 5, 10, 20, 40, 60, 120, 250, 500, 1000] },
       { scale: "left", stroke: left.color, size: 70,
         values: (u, vs) => vs.map(v => v.toLocaleString("en-US", {maximumFractionDigits: 0})) },
-      { side: 1, scale: "right", stroke: rights[0].color, size: 64,
+      { side: 1, scale: "right", stroke: rights[0].color, size: 64, show: !extra?.sameScale,
         values: (u, vs) => vs.map(rightFmt), grid: { show: false } },
     ],
     series: [
       {},
-      { label: left.label, scale: "left", stroke: left.color, width: 1.2, dash: [6, 3] },
-      ...rights.map(r => ({ label: r.label, scale: "right", stroke: r.color,
+      { label: left.label, scale: "left", stroke: left.color, width: 1.2, dash: extra?.leftSolid ? undefined : [6, 3] },
+      ...rights.map(r => ({ label: r.label, scale: extra?.sameScale ? "left" : "right", stroke: r.color,
                             width: r.width || 1.4, alpha: r.alpha ?? 1 })),
     ],
   };
@@ -979,7 +985,7 @@ function makeMultiRightPanel(container, title, size, xs, left, rights, rightFmt,
       ctx.font = `${Math.round(11 * devicePixelRatio)}px sans-serif`;
       ctx.textAlign = "right"; ctx.textBaseline = "bottom";
       for (const h of extra.hlines) {
-        const y = Math.round(u.valToPos(h.v, "right", true));
+        const y = Math.round(u.valToPos(h.v, extra.sameScale ? "left" : "right", true));
         ctx.strokeStyle = h.color || "#16a34a"; ctx.lineWidth = devicePixelRatio;
         ctx.setLineDash([6 * devicePixelRatio, 4 * devicePixelRatio]);
         ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + W, y); ctx.stroke();
@@ -1106,6 +1112,25 @@ function renderUsWidth() {
     { rightRange: [0, 100], hlines: widthHlines("s5fi") });
 }
 
+// ── Category: us_ma125 (Claude 2026-12-15 17:10 +08:00) ──
+// 上 panel：S&P 500 與 125 日均線（同一刻度，同 CNN「市場動能」）；下 panel：S&P 500 ↔ 離 125 日均線 %（0 線）。
+function renderUsMa125() {
+  const area = document.getElementById("chartArea");
+  area.className = "layout-stacked";
+  area.innerHTML = "";
+  const size = getPanelSize("stacked");
+  const key = "usma125_sync";
+  const num = v => v.toLocaleString("en-US", { maximumFractionDigits: 0 });
+  makeMultiRightPanel(area, "S&P 500 (實線) vs 125 日均線（橘）：指數在均線之上＝動能偏多、之下＝偏空",
+    size, DATA.xsAll, { data: DATA.us.spx, color: COLOR.spxSolid, label: "S&P 500" },
+    [{ data: DATA.us.ma125, color: COLOR.ma125, label: "125日均線", width: 1.8 }], num, key,
+    { sameScale: true, leftSolid: true });
+  makeMultiRightPanel(area, "S&P 500 (左軸, 虛線) ↔ 離 125 日均線 % = S&P 500 ÷ 125 日均線 − 1 (右軸)",
+    size, DATA.xsAll, { data: DATA.us.spx, color: COLOR.spx, label: "S&P 500" },
+    [{ data: DATA.us.mom, color: COLOR.momPct, label: "離均線" }], v => v.toFixed(1) + "%", key,
+    { hlines: [{ v: 0, label: "0（在均線上）", color: "#6b7280", textColor: "#374151" }] });
+}
+
 const RENDER = {
   stacked:  renderStacked,
   original: renderOriginal,
@@ -1136,6 +1161,7 @@ const LEGENDS = {
   usfg_mom:   [["spx", "S&P 500 (虛)"], ["usFg", "綜合分數"], ["usMom", "動能%"], ["usStr", "強度%"]],
   usfg_brd:   [["spx", "S&P 500 (虛)"], ["usFg", "綜合分數"], ["usBrd", "廣度"]],
   usfg_vix:   [["spx", "S&P 500 (虛)"], ["usFg", "綜合分數"], ["usVix", "VIX"]],
+  us_ma125:   [["spxSolid", "S&P 500"], ["ma125", "125 日均線"], ["momPct", "離均線 %"]],
   us_width:   [["spx", "S&P 500 (虛)"], ["mmtw", "快 MMTW %"], ["s5fi", "慢 S5FI %"]],
   usfg_haven: [["spx", "S&P 500 (虛)"], ["usFg", "綜合分數"], ["usSafe", "避險需求"], ["usJunk", "垃圾債"]],
   cpidx: [
@@ -1176,7 +1202,11 @@ function setCategory(cat) {
   cpHorizonBar.style.display = "none";
   document.getElementById("ampModeBar").style.display = "none";
   document.getElementById("usModeBar").style.display = "none";
-  if (cat === "us_width") {
+  if (cat === "us_ma125") {
+    destroyPlots();
+    renderLegend("us_ma125");
+    requestAnimationFrame(() => renderUsMa125());
+  } else if (cat === "us_width") {
     destroyPlots();
     renderLegend("us_width");
     requestAnimationFrame(() => renderUsWidth());
@@ -1219,6 +1249,9 @@ function handleResize() {
   } else if (CURRENT_CATEGORY === "amp_vix") {
     destroyPlots();
     requestAnimationFrame(() => renderAmpVix());
+  } else if (CURRENT_CATEGORY === "us_ma125") {
+    destroyPlots();
+    requestAnimationFrame(() => renderUsMa125());
   } else if (CURRENT_CATEGORY === "us_width") {
     destroyPlots();
     requestAnimationFrame(() => renderUsWidth());
@@ -1321,7 +1354,7 @@ async function init() {
     twiiAll: twiiArr, otcAll: allRows.map(x => x.tpex_index_close),
     amp, vix: allRows.map(x => x.vix ?? null),
     us: {
-      spx: allRows.map(x => x.us_spx ?? null),  fg: allRows.map(x => x.us_fg ?? null),
+      spx: allRows.map(x => x.us_spx ?? null),  ma125: allRows.map(x => x.us_spx_ma125 ?? null),  fg: allRows.map(x => x.us_fg ?? null),
       mom: allRows.map(x => x.us_mom_pct ?? null), str: allRows.map(x => x.us_strength ?? null),
       brd: allRows.map(x => x.us_breadth ?? null), vix: allRows.map(x => x.us_vix ?? null),
       safe: allRows.map(x => x.us_safe_pp ?? null), junk: allRows.map(x => x.us_junk_pp ?? null),
@@ -1364,7 +1397,7 @@ async function init() {
   });
 
   const initialCategory = new URLSearchParams(window.location.search).get("category") || "margin";
-  const validCategories = new Set(["margin", "stock_fut", "tx_fut_net", "cp_vs_index", "amp_vix", "us_fg", "us_width"]);
+  const validCategories = new Set(["margin", "stock_fut", "tx_fut_net", "cp_vs_index", "amp_vix", "us_fg", "us_width", "us_ma125"]);
   const category = validCategories.has(initialCategory) ? initialCategory : "margin";
   document.getElementById("categorySelect").value = category;
   setCategory(category);  // default: 融資餘額 (= margin), 顯示 stacked mode
