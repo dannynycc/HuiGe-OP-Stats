@@ -186,6 +186,9 @@
       <col style="width:52px"><col style="width:62px">
       <col style="width:64px"><col style="width:62px">
       <col style="width:56px">
+      <!-- Claude 2026-12-15 14:40 +08:00: 美股恐懼貪婪（自算 6 項＋綜合分數） -->
+      <col style="width:66px"><col style="width:66px"><col style="width:60px"><col style="width:60px">
+      <col style="width:62px"><col style="width:56px"><col style="width:60px"><col style="width:60px">
     </colgroup>
     <thead>
       <!-- R1: group header.
@@ -205,6 +208,7 @@
         <th colspan="2">總市值</th>
         <th colspan="6" title="振幅 = 最高 − 最低；% = 振幅 ÷ 前一日收盤（夜盤 ÷ 前一日結算價）">每日振幅</th>
         <th title="期交所台指選擇權波動率指數，13:45 收盤值">台指VIX</th>
+        <th colspan="8" title="參考 CNN Fear &amp; Greed 的成分，用公開價格自算（不是 CNN 官方數字；Put/Call 比無免費資料，未納入）。顯示台股開盤前最後一個美股交易日。">美股恐懼貪婪（自算，前一晚）· <a href="https://edition.cnn.com/markets/fear-and-greed" target="_blank" rel="noopener" style="color:inherit">CNN 官方</a></th>
       </tr>
       <!-- R2: column header (18 cells, full row) — 原始 Excel layout titles -->
       <tr>
@@ -233,10 +237,18 @@
         <th title="當天 15:00 開～隔天 05:00 收的那場台指期近月夜盤">夜盤(點)</th>
         <th>夜盤%</th>
         <th>收盤</th>
+        <th title="六項在過去一年的百分位平均：0＝極度恐懼、100＝極度貪婪">綜合分數</th>
+        <th>S&amp;P 500</th>
+        <th title="S&amp;P 500 ÷ 125 日均線 − 1">動能</th>
+        <th title="成分股 52 週新高家數 − 新低家數，÷ 家數">強度</th>
+        <th title="成分股上漲量 vs 下跌量的 McClellan 總和指標（只看相對高低）">廣度</th>
+        <th>VIX</th>
+        <th title="S&amp;P 500 20 日報酬 − 美債 ETF（IEF）20 日報酬，百分點">避險需求</th>
+        <th title="高收益債 ETF（HYG）20 日報酬 − IEF 20 日報酬，百分點">垃圾債</th>
       </tr>
     </thead>
     <tbody id="zhBody">
-      <tr><td colspan="25" style="text-align:center;color:var(--muted);padding:30px">(載入中…)</td></tr>
+      <tr><td colspan="33" style="text-align:center;color:var(--muted);padding:30px">(載入中…)</td></tr>
     </tbody>
   </table>
 </div>
@@ -367,6 +379,14 @@ function tdFixedScale(v, lo, hi, text) {
 }
 const tdAmpPct = v => tdFixedScale(v, 0.5, 3.5, v == null ? "" : v.toFixed(2) + "%");
 const tdVix    = v => tdFixedScale(v, 12, 45, v == null ? "" : v.toFixed(2));
+// Claude 2026-12-15 14:40 +08:00: 美股恐懼貪婪。分數 0（恐懼）→綠、50→黃、100（貪婪）→紅，和其他欄「紅＝過熱」一致。
+const tdFg     = v => tdFixedScale(v, 0, 100, v == null ? "" : v.toFixed(0));
+const tdUsVix  = v => tdFixedScale(v, 12, 40, v == null ? "" : v.toFixed(2));
+function tdSigned(v, digits, suffix) {
+  if (v == null) return "<td></td>";
+  const cls = v < 0 ? " class=neg" : "";
+  return `<td${cls}>${v.toFixed(digits)}${suffix || ""}</td>`;
+}
 
 function syncStickyOffset() {
   // Measure R1 height after render so R2 sticks exactly under it (no gap, no overlap).
@@ -391,7 +411,7 @@ async function load() {
   const rows = r.rows || [];
   if (!rows.length) {
     document.getElementById("zhBody").innerHTML =
-      `<tr><td colspan="25" style="text-align:center;color:var(--muted);padding:30px">(無資料)</td></tr>`;
+      `<tr><td colspan="33" style="text-align:center;color:var(--muted);padding:30px">(無資料)</td></tr>`;
     return;
   }
   // Reverse (newest first) so latest 日期在最上
@@ -428,6 +448,14 @@ async function load() {
       ${tdAmpPts(r.night_amp_pts, 0)}
       ${tdAmpPct(r.night_amp_pct)}
       ${tdVix(r.vix)}
+      ${tdFg(r.us_fg)}
+      ${tdAmpPts(r.us_spx, 0)}
+      ${tdSigned(r.us_mom_pct, 1, "%")}
+      ${tdSigned(r.us_strength, 1, "%")}
+      ${tdSigned(r.us_breadth, 0)}
+      ${tdUsVix(r.us_vix)}
+      ${tdSigned(r.us_safe_pp, 1)}
+      ${tdSigned(r.us_junk_pp, 1)}
     </tr>
   `).join("");
   document.getElementById("zhBody").innerHTML = html;
