@@ -1,5 +1,20 @@
 # Changelog
 
+## [v0.14.0] - 2026-12-15 16:50
+
+> Claude 2026-12-15 16:50 +08:00
+
+### 新增：美股寬度 MMTW（快）／S5FI（慢）
+
+- **走勢圖**：下拉選單新增「美股寬度（MMTW 快／S5FI 慢）」：上圖 S&P 500 ↔ MMTW（全美股站上 20 日均線比例），
+  下圖 S&P 500 ↔ S5FI（S&P 500 站上 50 日均線比例），右軸固定 0～100%，畫門檻水平虛線：
+  快 85 狂熱／75 貪婪／25 恐懼／15 投降；慢 90 狂歡／70 貪婪／30 超賣／17.5 恐懼／5 投降。網址 `chart.html?category=us_width`。
+- **綜合整理**：最右邊加 2 欄「美股寬度（前一晚）」：快 MMTW／慢 S5FI，色階從最低門檻（綠）到最高門檻（紅）。
+- **資料**：`app/us_width.py`、`app/scrapers/tradingview.py`；新表 `us_width`（開高低收）；原始資料種子
+  `data/us_seed_width_MMTW.csv`（2002 起）、`data/us_seed_width_S5FI.csv`（2006 起）；`update.yml` 新步驟
+  （`continue-on-error`）；本機 `/api/refresh`（catch-up）也會更新；`requirements.txt` 加 `websocket-client`。
+- `makeMultiRightPanel` 多一個選用參數 `extra`（固定右軸範圍、畫水平門檻線）。
+
 ## [v0.13.0] - 2026-12-15 15:00
 
 > Claude 2026-12-15 15:00 +08:00

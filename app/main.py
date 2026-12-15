@@ -52,6 +52,11 @@ def api_refresh(date: str | None = None,
             out["us_sentiment"] = _us_update()
         except Exception as e:  # noqa: BLE001
             out["us_sentiment"] = {"error": repr(e)}
+        try:  # Claude 2026-12-15 16:40 +08:00
+            from .us_width import update as _w_update
+            out["us_width"] = _w_update()
+        except Exception as e:  # noqa: BLE001
+            out["us_width"] = {"error": repr(e)}
         return out
     return refresh()
 
@@ -173,11 +178,17 @@ def api_comprehensive(response: Response) -> dict[str, Any]:
     # Claude 2026-12-15 14:40 +08:00: 美股恐懼貪婪（自算），每列放台股開盤前最後一個美股交易日。
     from .us_sentiment import US_KEYS, by_tw_date
     us = by_tw_date([r["date"] for r in rows])
+    # Claude 2026-12-15 16:40 +08:00: 美股寬度 MMTW／S5FI（TradingView），同樣放開盤前最後一個美股交易日。
+    from .us_width import US_WIDTH_KEYS, by_tw_date as _width_by_tw_date
+    uw = _width_by_tw_date([r["date"] for r in rows])
 
     for r in rows:
         u = us.get(r["date"], {})
         for k in US_KEYS:
             r[k] = u.get(k)
+        w = uw.get(r["date"], {})
+        for k in US_WIDTH_KEYS:
+            r[k] = w.get(k)
         r["view_date"] = next_map.get(r["date"])
         r["is_settlement"] = r["date"] in settlement_set
         a = amp.get(r["date"], {})

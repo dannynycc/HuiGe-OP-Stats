@@ -173,6 +173,23 @@ POST body: `queryDate=YYYY/MM/DD&commodityId=&MarketCode=0&queryType=1`
 - CI 步驟 `python -m app.us_sentiment`（約 1 分鐘，`continue-on-error`）。
 - 要更新種子：`python -m app.market_amp --rebuild-seed`。
 
+### 美股寬度 MMTW／S5FI（v0.14.0 起，`app/us_width.py` + `app/scrapers/tradingview.py`）
+
+> Claude 2026-12-15 16:50 +08:00 新增。
+
+TradingView 的寬度指標日線（訪客圖表連線，不需帳號），存開高低收，圖表與綜合整理用收盤：
+
+| 欄位 | TradingView 代號 | 意思 | 圖上門檻線 |
+|---|---|---|---|
+| `us_mmtw` | `INDEX:MMTW` | 全美股站上 20 日均線的家數比例（%），快 | 85 狂熱／75 貪婪／25 恐懼／15 投降 |
+| `us_s5fi` | `INDEX:S5FI` | S&P 500 成分股站上 50 日均線的比例（%），慢 | 90 狂歡／70 貪婪／30 超賣／17.5 恐懼／5 投降 |
+
+- 綜合整理第 D 列放「D 之前最後一個美股交易日」（`us_width_date`），和美股恐懼貪婪同一規則。
+- 原始資料種子：`data/us_seed_width_MMTW.csv`（2002-01-02 起）、`data/us_seed_width_S5FI.csv`（2006-12-29 起）；
+  2024-11 以前多數日子只有收盤（開高低收相同）。
+- CI 步驟 `python -m app.us_width`（只抓最近 300 根覆寫，`continue-on-error`）；
+  `python -m app.us_width --rebuild-seed` 整段重抓、重寫種子。
+
 ### Reference: TWSE 官方休市日曆（驗證用，不入庫）
 - 網頁版：<https://www.twse.com.tw/zh/trading/holiday.html>
 - JSON API：<https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?date=YYYYMMDD&response=json>

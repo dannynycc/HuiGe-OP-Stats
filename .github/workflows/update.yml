@@ -73,6 +73,11 @@ jobs:
         continue-on-error: true
         run: python -m app.us_sentiment
 
+      # Claude 2026-12-15 16:40 +08:00：美股寬度 MMTW／S5FI（TradingView 訪客圖表連線，只抓最近 300 根）。
+      - name: 更新美股寬度（us_width）
+        continue-on-error: true
+        run: python -m app.us_width
+
       - name: 產生靜態網站到 docs/
         run: python -m scripts.export_static
 
