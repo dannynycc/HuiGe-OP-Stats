@@ -68,6 +68,11 @@ jobs:
         continue-on-error: true
         run: python -m app.market_amp
 
+      # Claude 2026-12-15 14:40 +08:00：美股恐懼貪婪（自算 6 項，Yahoo 公開價格；S&P 500 成分股約 1 分鐘）。
+      - name: 更新美股恐懼貪婪（us_sentiment）
+        continue-on-error: true
+        run: python -m app.us_sentiment
+
       - name: 產生靜態網站到 docs/
         run: python -m scripts.export_static
 

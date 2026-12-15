@@ -1,5 +1,20 @@
 # Changelog
 
+## [v0.13.0] - 2026-12-15 15:00
+
+> Claude 2026-12-15 15:00 +08:00
+
+### 新增：美股恐懼貪婪（自算，參考 CNN Fear & Greed 成分）
+
+- **綜合整理**：最右邊加 8 欄「美股恐懼貪婪（自算，前一晚）」：綜合分數／S&P 500／動能／強度／廣度／VIX／
+  避險需求／垃圾債；表頭附 CNN 官方頁連結。綜合分數色階 0（恐懼）綠 → 50 黃 → 100（貪婪）紅。
+- **走勢圖**：下拉選單新增「美股恐懼貪婪（自算）」：上圖 S&P 500 ↔ 綜合分數，下圖可切
+  動能/強度、廣度、VIX、避險/垃圾債。網址 `chart.html?category=us_fg`。
+- **資料**：`app/us_sentiment.py`、`app/scrapers/yahoo.py`；新表 `us_index`、`us_breadth`；
+  種子 `data/us_seed_breadth.csv`、成分股名單 `data/sp500_tickers.txt`；`update.yml` 新步驟
+  （`continue-on-error`）；本機 `/api/refresh`（catch-up）也會更新。
+- 不轉載 CNN 分數；Put/Call 比沒有免費近期資料，未納入（六項）。
+
 ## [v0.12.0] - 2026-12-15 10:40
 
 > Claude 2026-12-15 10:40 +08:00

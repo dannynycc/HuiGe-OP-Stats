@@ -10,7 +10,7 @@
 |---|---|---|
 | 主表 | [/](https://dannynycc.github.io/HuiGe-OP-Stats/) | 柴柴 法人部位彙整（每天開盤前看的 6 列總表） |
 | 綜合整理 | [/comprehensive.html](https://dannynycc.github.io/HuiGe-OP-Stats/comprehensive.html) | 歷史總表（每天一列，往回看全部） |
-| 走勢圖 | [/chart.html](https://dannynycc.github.io/HuiGe-OP-Stats/chart.html) | 融資/法人部位 vs 指數的走勢圖；v0.12.0 起多一張「每日振幅 + 台指VIX」 |
+| 走勢圖 | [/chart.html](https://dannynycc.github.io/HuiGe-OP-Stats/chart.html) | 融資/法人部位 vs 指數的走勢圖；v0.12.0 起多一張「每日振幅 + 台指VIX」；v0.13.0 起多「美股恐懼貪婪（自算）」 |
 
 - **每天自動更新 3 次**（台北 15:00 / 21:00 / 07:00），打開就是最新，不用按任何東西。
 - 主表左上角可選日期，回看任何一天「開盤前」的部位。
@@ -148,6 +148,29 @@ POST body: `queryDate=YYYY/MM/DD&commodityId=&MarketCode=0&queryType=1`
 - 歷史用 `data/market_seed_index.csv`、`data/market_seed_night.csv` 帶入（2019-12 起；
   VIX 在 2026-08 以前為 XQ 歷史收盤值，與期交所重疊 42 天逐日比對完全相同）。
   CI 每次跑 `python -m app.market_amp`：載入種子（不覆蓋 DB 既有值）→ 重抓當月＋上月（缺月自動補）。
+
+### 美股恐懼貪婪（自算）（v0.13.0 起，`app/us_sentiment.py` + `app/scrapers/yahoo.py`）
+
+> Claude 2026-12-15 14:40 +08:00 新增。
+
+參考 [CNN Fear & Greed](https://edition.cnn.com/markets/fear-and-greed) 的成分，用 Yahoo Finance 公開日線自己算；
+**不是 CNN 官方數字**（CNN 的分數不轉載）。CNN 七項中的 Put/Call 比沒有免費近期資料，未納入，所以是六項：
+
+| 欄位 | 對應 CNN 成分 | 算法 |
+|---|---|---|
+| `us_mom_pct` | 市場動能 | S&P 500 ÷ 125 日均線 − 1（%） |
+| `us_strength` | 股價強度 | S&P 500 成分股收盤創 52 週新高家數 − 新低家數，÷ 家數（%） |
+| `us_breadth` | 股價廣度 | 成分股上漲量 vs 下跌量的 McClellan 總和指標（起點 2019，只看相對高低） |
+| `us_vix` / `us_vix_rel` | 市場波動 | VIX；VIX ÷ 50 日均線 − 1（%） |
+| `us_safe_pp` | 避險需求 | S&P 500 20 日報酬 − IEF（美債 7–10 年 ETF，含息）20 日報酬（百分點） |
+| `us_junk_pp` | 垃圾債需求 | HYG（高收益債 ETF）20 日報酬 − IEF 20 日報酬（百分點） |
+| `us_fg` | 綜合分數 | 六項各自在過去 252 個美股交易日的百分位平均（VIX 反向），0 = 極度恐懼、100 = 極度貪婪 |
+
+- 綜合整理第 D 列放「D 之前最後一個美股交易日」（`us_date`），也就是台股開盤前看得到的那一晚。
+- 成分股 = `data/sp500_tickers.txt`（2026-12 現行 503 檔，有存活者偏差；名單變動時手動更新）。
+- 指數／ETF 每次從 2018 整段重抓（4 檔）；成分股每次抓近 2 年、只覆寫最近 15 個美股交易日，
+  更早的成分股統計由 `data/us_seed_breadth.csv` 帶入（`python -m app.us_sentiment --rebuild-seed` 重建）。
+- CI 步驟 `python -m app.us_sentiment`（約 1 分鐘，`continue-on-error`）。
 - 要更新種子：`python -m app.market_amp --rebuild-seed`。
 
 ### Reference: TWSE 官方休市日曆（驗證用，不入庫）
@@ -200,6 +223,8 @@ start.bat / stop.bat
 - `refresh_log(id, ts, ok, errors_json)`
 - `index_ohlc(date PK, twii_open/high/low/close, tpex_open/high/low/close, vix, vix_source)` *(v0.12.0 起)*
 - `tx_night(label_date PK, contract, open_, high, low, close, ref)` *(v0.12.0 起；label_date = 期交所記法)*
+- `us_index(date PK, spx, vix, ief, hyg)` *(v0.13.0 起；美東日期，ief/hyg 為含息還原價)*
+- `us_breadth(date PK, n, adv_vol, dec_vol, new_hi, new_lo)` *(v0.13.0 起；S&P 500 成分股每日統計)*
 
 ## 啟動
 

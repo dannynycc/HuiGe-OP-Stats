@@ -47,6 +47,11 @@ def api_refresh(date: str | None = None,
             out["market_amp"] = _amp_update()
         except Exception as e:  # noqa: BLE001
             out["market_amp"] = {"error": repr(e)}
+        try:  # Claude 2026-12-15 14:40 +08:00
+            from .us_sentiment import update as _us_update
+            out["us_sentiment"] = _us_update()
+        except Exception as e:  # noqa: BLE001
+            out["us_sentiment"] = {"error": repr(e)}
         return out
     return refresh()
 
@@ -165,7 +170,14 @@ def api_comprehensive(response: Response) -> dict[str, Any]:
     amp_keys = ("twii_amp_pts", "twii_amp_pct", "tpex_amp_pts", "tpex_amp_pct",
                 "night_amp_pts", "night_amp_pct", "night_contract", "vix")
 
+    # Claude 2026-12-15 14:40 +08:00: 美股恐懼貪婪（自算），每列放台股開盤前最後一個美股交易日。
+    from .us_sentiment import US_KEYS, by_tw_date
+    us = by_tw_date([r["date"] for r in rows])
+
     for r in rows:
+        u = us.get(r["date"], {})
+        for k in US_KEYS:
+            r[k] = u.get(k)
         r["view_date"] = next_map.get(r["date"])
         r["is_settlement"] = r["date"] in settlement_set
         a = amp.get(r["date"], {})

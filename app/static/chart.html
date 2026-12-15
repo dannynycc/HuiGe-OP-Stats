@@ -141,6 +141,7 @@
     <option value="tx_fut_net">台指期法人淨部位 vs 台指期點位</option>
     <option value="cp_vs_index">法人CP合計多空 vs 加權指數漲跌幅</option>
     <option value="amp_vix">每日振幅 + 台指VIX</option>
+    <option value="us_fg">美股恐懼貪婪（自算）</option>
   </select>
   <span class="muted">走勢圖 · 2020-01-02 ~ today</span>
   <div class="mode-bar" id="modeBar">
@@ -157,6 +158,12 @@
   <div class="mode-bar" id="ampModeBar" style="display:none">
     <button class="mode-btn active" data-amp="20">20日平均</button>
     <button class="mode-btn"        data-amp="1">每日</button>
+  </div>
+  <div class="mode-bar" id="usModeBar" style="display:none">
+    <button class="mode-btn active" data-us="mom">動能/強度</button>
+    <button class="mode-btn"        data-us="brd">廣度</button>
+    <button class="mode-btn"        data-us="vix">VIX</button>
+    <button class="mode-btn"        data-us="haven">避險/垃圾債</button>
   </div>
   <a href="/comprehensive" class="nav-btn">← 回綜合整理</a>
 </header>
@@ -194,6 +201,15 @@ const COLOR = {
   nightAmp:   "#d97706",  // 琥珀 = 夜盤
   tpexAmp:    "#2563eb",  // 藍 = 上櫃 (沿用 tpexMargin 色系)
   vix:        "#7c3aed",  // 紫 = VIX
+  // Claude 2026-12-15 14:40 +08:00: us_fg
+  spx:        "#374151",  // 深灰 = S&P 500 (左軸參照)
+  usFg:       "#dc2626",  // 紅 = 綜合分數
+  usMom:      "#b45309",
+  usStr:      "#2563eb",
+  usBrd:      "#059669",
+  usVix:      "#7c3aed",
+  usSafe:     "#0891b2",
+  usJunk:     "#d97706",
 };
 
 let plots = [];   // 目前活著的 uPlot instances (resize 用)
@@ -976,6 +992,46 @@ function setAmpWin(w) {
   requestAnimationFrame(() => renderAmpVix());
 }
 
+// ── Category: us_fg (Claude 2026-12-15 14:40 +08:00) ──
+// 上 panel：S&P 500 ↔ 自算綜合分數 (0 恐懼 ~ 100 貪婪)；下 panel：S&P 500 ↔ 所選成分。
+// 每個台股日期放「開盤前最後一個美股交易日」的值。參考 CNN Fear & Greed 的成分自算，非 CNN 官方數字。
+let CURRENT_US = "mom";
+const US_PANELS = {
+  mom:   { title: "動能 = S&P 500 ÷ 125 日均線 − 1；強度 = 成分股 52 週新高家數 − 新低家數，÷ 家數",
+           series: [["usMom", "mom", "動能"], ["usStr", "str", "強度"]], fmt: v => v.toFixed(1) + "%" },
+  brd:   { title: "廣度 = 成分股上漲量 vs 下跌量的 McClellan 總和指標（起點 2019，只看相對高低）",
+           series: [["usBrd", "brd", "廣度"]], fmt: v => v.toFixed(0) },
+  vix:   { title: "VIX（美股波動率指數）",
+           series: [["usVix", "vix", "VIX"]], fmt: v => v.toFixed(1) },
+  haven: { title: "避險需求 = S&P 500 20 日報酬 − 美債 ETF (IEF) 20 日報酬；垃圾債 = HYG − IEF 20 日報酬（百分點，高 = 偏貪婪）",
+           series: [["usSafe", "safe", "避險需求"], ["usJunk", "junk", "垃圾債"]], fmt: v => v.toFixed(1) },
+};
+
+function renderUsFg() {
+  const area = document.getElementById("chartArea");
+  area.className = "layout-stacked";
+  area.innerHTML = "";
+  const size = getPanelSize("stacked");
+  const U = DATA.us;
+  const left = { data: U.spx, color: COLOR.spx, label: "S&P 500" };
+  const key = "usfg_sync";
+  makeMultiRightPanel(area,
+    "S&P 500 (左軸, 虛線) ↔ 自算恐懼貪婪綜合分數 (右軸)：六項各自在過去一年的百分位平均，0 = 極度恐懼、100 = 極度貪婪",
+    size, DATA.xsAll, left, [{ data: U.fg, color: COLOR.usFg, label: "綜合分數" }], v => v.toFixed(0), key);
+  const P = US_PANELS[CURRENT_US];
+  makeMultiRightPanel(area, `S&P 500 (左軸, 虛線) ↔ ${P.title} (右軸)`, size, DATA.xsAll, left,
+    P.series.map(([c, k, label]) => ({ data: U[k], color: COLOR[c], label })), P.fmt, key);
+}
+
+function setUsPanel(k) {
+  CURRENT_US = k;
+  document.querySelectorAll("#usModeBar .mode-btn").forEach(b =>
+    b.classList.toggle("active", b.dataset.us === k));
+  destroyPlots();
+  renderLegend("usfg_" + k);
+  requestAnimationFrame(() => renderUsFg());
+}
+
 const RENDER = {
   stacked:  renderStacked,
   original: renderOriginal,
@@ -1003,6 +1059,10 @@ const LEGENDS = {
     ["tpexAmp",  "櫃買振幅%"],
     ["vix",      "台指VIX"],
   ],
+  usfg_mom:   [["spx", "S&P 500 (虛)"], ["usFg", "綜合分數"], ["usMom", "動能%"], ["usStr", "強度%"]],
+  usfg_brd:   [["spx", "S&P 500 (虛)"], ["usFg", "綜合分數"], ["usBrd", "廣度"]],
+  usfg_vix:   [["spx", "S&P 500 (虛)"], ["usFg", "綜合分數"], ["usVix", "VIX"]],
+  usfg_haven: [["spx", "S&P 500 (虛)"], ["usFg", "綜合分數"], ["usSafe", "避險需求"], ["usJunk", "垃圾債"]],
   cpidx: [
     ["cpNet",      "法人CP 當天 (左軸 細線)"],
     ["cpNet",      "5日平均 (持續性, 深 teal 粗實線)"],
@@ -1040,7 +1100,11 @@ function setCategory(cat) {
   modeBar.style.display = "none";
   cpHorizonBar.style.display = "none";
   document.getElementById("ampModeBar").style.display = "none";
-  if (cat === "amp_vix") {
+  document.getElementById("usModeBar").style.display = "none";
+  if (cat === "us_fg") {
+    document.getElementById("usModeBar").style.display = "flex";
+    setUsPanel(CURRENT_US);
+  } else if (cat === "amp_vix") {
     document.getElementById("ampModeBar").style.display = "flex";
     setAmpWin(CURRENT_AMP_WIN);
   } else if (cat === "margin") {
@@ -1076,6 +1140,9 @@ function handleResize() {
   } else if (CURRENT_CATEGORY === "amp_vix") {
     destroyPlots();
     requestAnimationFrame(() => renderAmpVix());
+  } else if (CURRENT_CATEGORY === "us_fg") {
+    destroyPlots();
+    requestAnimationFrame(() => renderUsFg());
   } else {
     const active = document.querySelector("#modeBar .mode-btn.active");
     if (active) setMode(active.dataset.mode);
@@ -1171,6 +1238,12 @@ async function init() {
     xs, twseMargin, tpexMargin, twii, otc,
     twiiAll: twiiArr, otcAll: allRows.map(x => x.tpex_index_close),
     amp, vix: allRows.map(x => x.vix ?? null),
+    us: {
+      spx: allRows.map(x => x.us_spx ?? null),  fg: allRows.map(x => x.us_fg ?? null),
+      mom: allRows.map(x => x.us_mom_pct ?? null), str: allRows.map(x => x.us_strength ?? null),
+      brd: allRows.map(x => x.us_breadth ?? null), vix: allRows.map(x => x.us_vix ?? null),
+      safe: allRows.map(x => x.us_safe_pp ?? null), junk: allRows.map(x => x.us_junk_pp ?? null),
+    },
     xsAll, stockFut, txFutNet, txClose, basis,
     cpNet, cpNet5d, returnsByHorizon,
     dataMin: xs[0], dataMax: xs[xs.length-1],
@@ -1183,6 +1256,8 @@ async function init() {
     b.addEventListener("click", () => setHorizon(parseInt(b.dataset.horizon))));
   document.querySelectorAll("#ampModeBar .mode-btn").forEach(b =>
     b.addEventListener("click", () => setAmpWin(parseInt(b.dataset.amp))));
+  document.querySelectorAll("#usModeBar .mode-btn").forEach(b =>
+    b.addEventListener("click", () => setUsPanel(b.dataset.us)));
   document.getElementById("categorySelect").addEventListener("change", (e) =>
     setCategory(e.target.value));
   const chartArea = document.getElementById("chartArea");
@@ -1206,7 +1281,7 @@ async function init() {
   });
 
   const initialCategory = new URLSearchParams(window.location.search).get("category") || "margin";
-  const validCategories = new Set(["margin", "stock_fut", "tx_fut_net", "cp_vs_index", "amp_vix"]);
+  const validCategories = new Set(["margin", "stock_fut", "tx_fut_net", "cp_vs_index", "amp_vix", "us_fg"]);
   const category = validCategories.has(initialCategory) ? initialCategory : "margin";
   document.getElementById("categorySelect").value = category;
   setCategory(category);  // default: 融資餘額 (= margin), 顯示 stacked mode
