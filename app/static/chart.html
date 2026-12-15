@@ -908,6 +908,21 @@ function renderTxFutNet() {
 // 左軸 = 指數 (灰/暗色虛線，參照)；右軸 = 振幅% / VIX (實線)。振幅可切「20日平均 / 每日」。
 let CURRENT_AMP_WIN = 20;
 
+// Claude 2026-12-15 16:50 +08:00：x 軸改用「第幾個交易日」（週末／假日不留空白），標籤反查 xs 的日期。
+// 間距至少 90px 不會擠在一起；只在第一格和跨年時寫年份；看的範圍超過 500 個交易日只寫年/月。
+const idxAxisVals = xs => (u, vals) => {
+  let prevY = null;
+  const span = u.scales.x.max - u.scales.x.min;
+  return vals.map(v => {
+    const i = Math.round(v);
+    if (Math.abs(v - i) > 1e-9 || i < 0 || i >= xs.length) return "";
+    const d = new Date(xs[i] * 1000), y = d.getFullYear(), m = d.getMonth() + 1;
+    const out = span > 500 ? `${y}/${m}` : `${y !== prevY ? y + "/" : ""}${m}/${d.getDate()}`;
+    prevY = y;
+    return out;
+  });
+};
+
 // extra（Claude 2026-12-15 16:40 +08:00，選用）：{ rightRange: [lo, hi], hlines: [{ v, label, color }] }
 //   rightRange 固定右軸範圍；hlines 在右軸畫水平虛線＋右側文字（寬度門檻用）。
 function makeMultiRightPanel(container, title, size, xs, left, rights, rightFmt, syncKey, extra) {
@@ -924,10 +939,10 @@ function makeMultiRightPanel(container, title, size, xs, left, rights, rightFmt,
     legend: { show: false },
     cursor: { drag: { x: true, y: false, setScale: true },
               sync: { key: syncKey, setSeries: true, scales: ["x", null] } },
-    scales: { x: { time: true }, left: { auto: true },
+    scales: { x: { time: false }, left: { auto: true },
               right: extra?.rightRange ? { auto: false, range: extra.rightRange } : { auto: true } },
     axes: [
-      { values: xAxisVals },
+      { values: idxAxisVals(xs), space: 90, incrs: [1, 2, 5, 10, 20, 40, 60, 120, 250, 500, 1000] },
       { scale: "left", stroke: left.color, size: 70,
         values: (u, vs) => vs.map(v => v.toLocaleString("en-US", {maximumFractionDigits: 0})) },
       { side: 1, scale: "right", stroke: rights[0].color, size: 64,
@@ -947,7 +962,7 @@ function makeMultiRightPanel(container, title, size, xs, left, rights, rightFmt,
   const showAt = (u, i) => {
     if (i == null || i < 0) i = lastValidIndex(u.data[2]);
     if (i == null || i < 0) { tag.textContent = ""; return; }
-    const parts = [`${formatEndpointDate(u.data[0][i])}`,
+    const parts = [`${formatEndpointDate(xs[i])}`,
       `<span style="color:${left.color}">${left.label} ${u.data[1][i] == null ? "—" : u.data[1][i].toLocaleString("en-US", {maximumFractionDigits: 0})}</span>`];
     rights.forEach((r, k) => {
       const v = u.data[k + 2][i];
@@ -980,8 +995,8 @@ function makeMultiRightPanel(container, title, size, xs, left, rights, rightFmt,
       ctx.restore();
     });
   }
-  const u = new uPlot(opts, [xs, left.data, ...rights.map(r => r.data)], panel);
-  attachWheelZoom(u, DATA.dataMinAll, DATA.dataMaxAll);
+  const u = new uPlot(opts, [xs.map((_, i) => i), left.data, ...rights.map(r => r.data)], panel);
+  attachWheelZoom(u, 0, xs.length - 1);
   plots.push(u);
 }
 
