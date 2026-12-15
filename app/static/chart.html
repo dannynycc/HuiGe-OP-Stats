@@ -167,6 +167,17 @@
     <button class="mode-btn"        data-us="vix">VIX</button>
     <button class="mode-btn"        data-us="haven">避險/垃圾債</button>
   </div>
+  <!-- Claude 2026-12-15 17:20 +08:00: 美股寬度的時間範圍（交易日數） -->
+  <div class="mode-bar" id="widthWinBar" style="display:none">
+    <button class="mode-btn" data-win="20">近20天(1月)</button>
+    <button class="mode-btn" data-win="40">近40天(2月)</button>
+    <button class="mode-btn" data-win="60">近60天(1季)</button>
+    <button class="mode-btn" data-win="120">近120天(半年)</button>
+    <button class="mode-btn" data-win="ytd">YTD</button>
+    <button class="mode-btn" data-win="250">近250天(1年)</button>
+    <button class="mode-btn" data-win="750">近3年</button>
+    <button class="mode-btn active" data-win="all">全部</button>
+  </div>
   <a href="/comprehensive" class="nav-btn">← 回綜合整理</a>
 </header>
 
@@ -1094,6 +1105,26 @@ const WIDTH_LINES = {
 const widthHlines = k => WIDTH_LINES[k].map(([v, label]) =>
   ({ v, label, color: "#16a34a", textColor: v >= 50 ? GREED_C : FEAR_C }));
 
+// 時間範圍：數字＝最近 N 個交易日；ytd＝今年第一個交易日起；all＝全部。重畫（resize）後沿用。
+let CURRENT_WIDTH_WIN = "all";
+function applyWidthWin() {
+  const xs = DATA.xsAll, last = xs.length - 1;
+  let lo = 0;
+  if (CURRENT_WIDTH_WIN === "ytd") {
+    const y = new Date(xs[last] * 1000).getFullYear();
+    lo = xs.findIndex(t => new Date(t * 1000).getFullYear() === y);
+  } else if (CURRENT_WIDTH_WIN !== "all") {
+    lo = Math.max(0, last - parseInt(CURRENT_WIDTH_WIN) + 1);
+  }
+  for (const p of plots) p.setScale("x", { min: lo, max: last });
+}
+function setWidthWin(w) {
+  CURRENT_WIDTH_WIN = w;
+  document.querySelectorAll("#widthWinBar .mode-btn").forEach(b =>
+    b.classList.toggle("active", b.dataset.win === w));
+  applyWidthWin();
+}
+
 function renderUsWidth() {
   const area = document.getElementById("chartArea");
   area.className = "layout-stacked";
@@ -1110,6 +1141,7 @@ function renderUsWidth() {
     "S&P 500 (左軸, 虛線) ↔ 慢：S5FI S&P 500 成分股站上 50 日均線的比例 (右軸 %)",
     size, DATA.xsAll, left, [{ data: DATA.width.s5fi, color: COLOR.s5fi, label: "S5FI" }], fmt, key,
     { rightRange: [0, 100], hlines: widthHlines("s5fi") });
+  applyWidthWin();
 }
 
 // ── Category: us_ma125 (Claude 2026-12-15 17:10 +08:00) ──
@@ -1202,6 +1234,7 @@ function setCategory(cat) {
   cpHorizonBar.style.display = "none";
   document.getElementById("ampModeBar").style.display = "none";
   document.getElementById("usModeBar").style.display = "none";
+  document.getElementById("widthWinBar").style.display = cat === "us_width" ? "flex" : "none";
   if (cat === "us_ma125") {
     destroyPlots();
     renderLegend("us_ma125");
@@ -1374,6 +1407,8 @@ async function init() {
     b.addEventListener("click", () => setAmpWin(parseInt(b.dataset.amp))));
   document.querySelectorAll("#usModeBar .mode-btn").forEach(b =>
     b.addEventListener("click", () => setUsPanel(b.dataset.us)));
+  document.querySelectorAll("#widthWinBar .mode-btn").forEach(b =>
+    b.addEventListener("click", () => setWidthWin(b.dataset.win)));
   document.getElementById("categorySelect").addEventListener("change", (e) =>
     setCategory(e.target.value));
   const chartArea = document.getElementById("chartArea");
