@@ -259,6 +259,37 @@ function attachWheelZoom(plot, dataMin, dataMax) {
   plot.over.addEventListener("dblclick", () => {
     for (const p of plots) p.setScale("x", { min: dataMin, max: dataMax });
   });
+
+  // Claude 2026-12-15 17:35 +08:00：拖曳框選分方向。往右拖＝放大到框選範圍（原本行為）；
+  // 往左拖＝縮小：看的範圍變成 (1 + 3 × 拖曳長度佔圖寬比例) 倍，以框選中點為中心；拖滿整張圖約 4 倍。
+  // 不交給 uPlot 自己 setScale（它不分方向一律放大），改由這裡處理並同步到同頁所有 panel。
+  plot.cursor.drag.setScale = false;
+  let downX = null;
+  plot.over.addEventListener("mousedown", e => { if (e.button === 0) downX = e.clientX; });
+  window.addEventListener("mouseup", e => {
+    if (downX == null) return;
+    const dx = e.clientX - downX;
+    downX = null;
+    setTimeout(() => {
+      const sel = { left: plot.select.left, width: plot.select.width };   // 先複製：setSelect 會改同一個物件
+      plot.setSelect({ left: 0, top: 0, width: 0, height: 0 }, false);
+      if (Math.abs(dx) < 5 || !sel || sel.width < 5) return;
+      const lo = plot.posToVal(sel.left, "x"), hi = plot.posToVal(sel.left + sel.width, "x");
+      let newMin, newMax;
+      if (dx > 0) {
+        newMin = lo; newMax = hi;
+      } else {
+        const xMin = plot.scales.x.min, xMax = plot.scales.x.max;
+        const f = sel.width / plot.over.clientWidth;
+        const half = (xMax - xMin) * (1 + 3 * f) / 2, mid = (lo + hi) / 2;
+        newMin = mid - half; newMax = mid + half;
+        if (newMin < dataMin) { newMax += dataMin - newMin; newMin = dataMin; }
+        if (newMax > dataMax) { newMin -= newMax - dataMax; newMax = dataMax; }
+        newMin = Math.max(newMin, dataMin);
+      }
+      for (const p of plots) p.setScale("x", { min: newMin, max: newMax });
+    }, 0);
+  });
 }
 
 // X-axis date formatter (shared)
@@ -1212,7 +1243,7 @@ function renderLegend(mode) {
       ? `<span class="legend-color dashed" style="color:${COLOR[k]}"></span>`
       : `<span class="legend-color" style="background:${COLOR[k]}"></span>`;
     return `<span class="legend-item">${sw}<span>${label}</span></span>`;
-  }).join("") + `<span class="hint">滑鼠滾輪 zoom · 拖曳框選 zoom · 雙擊 reset</span>`;
+  }).join("") + `<span class="hint">滑鼠滾輪 zoom · 往右拖曳＝放大、往左拖曳＝縮小 · 雙擊 reset</span>`;
 }
 
 function setMode(mode) {
