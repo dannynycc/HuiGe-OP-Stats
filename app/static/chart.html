@@ -140,6 +140,7 @@
     <option value="stock_fut">股票期貨 法人淨部位</option>
     <option value="tx_fut_net">台指期法人淨部位 vs 台指期點位</option>
     <option value="cp_vs_index">法人CP合計多空 vs 加權指數漲跌幅</option>
+    <option value="amp_vix">每日振幅 + 台指VIX</option>
   </select>
   <span class="muted">走勢圖 · 2020-01-02 ~ today</span>
   <div class="mode-bar" id="modeBar">
@@ -152,6 +153,10 @@
     <button class="mode-btn"        data-horizon="1">T+1 隔日</button>
     <button class="mode-btn"        data-horizon="5">T+5 一週</button>
     <button class="mode-btn"        data-horizon="20">T+20 一個月</button>
+  </div>
+  <div class="mode-bar" id="ampModeBar" style="display:none">
+    <button class="mode-btn active" data-amp="20">20日平均</button>
+    <button class="mode-btn"        data-amp="1">每日</button>
   </div>
   <a href="/comprehensive" class="nav-btn">← 回綜合整理</a>
 </header>
@@ -184,6 +189,11 @@ const COLOR = {
   txClose:    "#374151",  // 深灰 (右軸參照線)
   cpNet:      "#0891b2",  // cyan-600 (cp_vs_index 主, 跟 stockFut 紫區分)
   twiiReturn: "#374151",  // 深灰 (cp_vs_index 右軸 漲跌% 參照線)
+  // Claude 2026-12-15 10:10 +08:00: amp_vix
+  twiiAmp:    "#dc2626",  // 紅 = 上市 (沿用 twseMargin 色系)
+  nightAmp:   "#d97706",  // 琥珀 = 夜盤
+  tpexAmp:    "#2563eb",  // 藍 = 上櫃 (沿用 tpexMargin 色系)
+  vix:        "#7c3aed",  // 紫 = VIX
 };
 
 let plots = [];   // 目前活著的 uPlot instances (resize 用)
@@ -873,6 +883,99 @@ function renderTxFutNet() {
     true, "txfutnet_sync");
 }
 
+// ── Category: amp_vix (Claude 2026-12-15 10:10 +08:00) ──
+// 3 panel 同步：① 加權指數 ↔ 加權振幅% + 夜盤振幅%  ② OTC指數 ↔ 櫃買振幅%  ③ 加權指數 ↔ 台指VIX
+// 左軸 = 指數 (灰/暗色虛線，參照)；右軸 = 振幅% / VIX (實線)。振幅可切「20日平均 / 每日」。
+let CURRENT_AMP_WIN = 20;
+
+function makeMultiRightPanel(container, title, size, xs, left, rights, rightFmt, syncKey) {
+  const panel = document.createElement("div");
+  panel.className = "panel";
+  if (title) {
+    const t = document.createElement("div");
+    t.className = "panel-title"; t.textContent = title;
+    panel.appendChild(t);
+  }
+  container.appendChild(panel);
+  const opts = {
+    width: size.w, height: size.h,
+    legend: { show: false },
+    cursor: { drag: { x: true, y: false, setScale: true },
+              sync: { key: syncKey, setSeries: true, scales: ["x", null] } },
+    scales: { x: { time: true }, left: { auto: true }, right: { auto: true } },
+    axes: [
+      { values: xAxisVals },
+      { scale: "left", stroke: left.color, size: 70,
+        values: (u, vs) => vs.map(v => v.toLocaleString("en-US", {maximumFractionDigits: 0})) },
+      { side: 1, scale: "right", stroke: rights[0].color, size: 64,
+        values: (u, vs) => vs.map(rightFmt), grid: { show: false } },
+    ],
+    series: [
+      {},
+      { label: left.label, scale: "left", stroke: left.color, width: 1.2, dash: [6, 3] },
+      ...rights.map(r => ({ label: r.label, scale: "right", stroke: r.color,
+                            width: r.width || 1.4, alpha: r.alpha ?? 1 })),
+    ],
+  };
+  // 右上角：游標所在日 (沒游標時 = 最後一天) 的數值
+  const tag = document.createElement("div");
+  tag.style.cssText = "position:absolute;right:76px;top:2px;font-size:12px;background:rgba(255,255,255,.85);padding:1px 6px;border-radius:4px;z-index:5;white-space:nowrap";
+  panel.appendChild(tag);
+  const showAt = (u, i) => {
+    if (i == null || i < 0) i = lastValidIndex(u.data[2]);
+    if (i == null || i < 0) { tag.textContent = ""; return; }
+    const parts = [`${formatEndpointDate(u.data[0][i])}`,
+      `<span style="color:${left.color}">${left.label} ${u.data[1][i] == null ? "—" : u.data[1][i].toLocaleString("en-US", {maximumFractionDigits: 0})}</span>`];
+    rights.forEach((r, k) => {
+      const v = u.data[k + 2][i];
+      parts.push(`<span style="color:${r.color}">${r.label} ${v == null ? "—" : rightFmt(v)}</span>`);
+    });
+    tag.innerHTML = parts.join(" · ");
+  };
+  pushHook(opts, "ready", u => showAt(u, null));
+  pushHook(opts, "setCursor", u => showAt(u, u.cursor.idx));
+  const u = new uPlot(opts, [xs, left.data, ...rights.map(r => r.data)], panel);
+  attachWheelZoom(u, DATA.dataMinAll, DATA.dataMaxAll);
+  plots.push(u);
+}
+
+function renderAmpVix() {
+  const area = document.getElementById("chartArea");
+  area.className = "layout-stacked";
+  area.innerHTML = "";
+  const size = getPanelSize("stockfut3");
+  const w = CURRENT_AMP_WIN;
+  const A = DATA.amp[w];
+  const wl = w === 1 ? "每日" : `${w}日平均`;
+  const pct = v => v.toFixed(2) + "%";
+  const key = "ampvix_sync";
+  makeMultiRightPanel(area,
+    `加權指數 (左軸, 虛線) ↔ 振幅% ${wl} (右軸)：加權 = (高−低)÷前日收盤；夜盤 = 當天 15:00～隔天 05:00 近月台指期 (高−低)÷前日結算價`,
+    size, DATA.xsAll, { data: DATA.twiiAll, color: COLOR.twii, label: "加權" },
+    [{ data: A.twii, color: COLOR.twiiAmp, label: "加權振幅" },
+     { data: A.night, color: COLOR.nightAmp, label: "夜盤振幅", width: 1.1, alpha: 0.85 }],
+    pct, key);
+  makeMultiRightPanel(area,
+    `OTC指數 (左軸, 虛線) ↔ 櫃買振幅% ${wl} (右軸)`,
+    size, DATA.xsAll, { data: DATA.otcAll, color: COLOR.otcIdx, label: "OTC" },
+    [{ data: A.tpex, color: COLOR.tpexAmp, label: "櫃買振幅" }],
+    pct, key);
+  makeMultiRightPanel(area,
+    "加權指數 (左軸, 虛線) ↔ 台指VIX (右軸, 期交所 13:45 收盤；2026/8 以前為 XQ 歷史)",
+    size, DATA.xsAll, { data: DATA.twiiAll, color: COLOR.twii, label: "加權" },
+    [{ data: DATA.vix, color: COLOR.vix, label: "VIX" }],
+    v => v.toFixed(1), key);
+}
+
+function setAmpWin(w) {
+  CURRENT_AMP_WIN = w;
+  document.querySelectorAll("#ampModeBar .mode-btn").forEach(b =>
+    b.classList.toggle("active", parseInt(b.dataset.amp) === w));
+  destroyPlots();
+  renderLegend("ampvix");
+  requestAnimationFrame(() => renderAmpVix());
+}
+
 const RENDER = {
   stacked:  renderStacked,
   original: renderOriginal,
@@ -891,6 +994,14 @@ const LEGENDS = {
   txfutnet: [
     ["txFutNet", "台指期法人淨部位 (左軸, 口)"],
     ["txClose",  "台指期近月收盤 (右軸, 點, 虛線)"],
+  ],
+  ampvix: [
+    ["twii",     "加權指數 (虛)"],
+    ["twiiAmp",  "加權振幅%"],
+    ["nightAmp", "夜盤振幅%"],
+    ["otcIdx",   "OTC指數 (虛)"],
+    ["tpexAmp",  "櫃買振幅%"],
+    ["vix",      "台指VIX"],
   ],
   cpidx: [
     ["cpNet",      "法人CP 當天 (左軸 細線)"],
@@ -928,7 +1039,11 @@ function setCategory(cat) {
   destroyPlots();
   modeBar.style.display = "none";
   cpHorizonBar.style.display = "none";
-  if (cat === "margin") {
+  document.getElementById("ampModeBar").style.display = "none";
+  if (cat === "amp_vix") {
+    document.getElementById("ampModeBar").style.display = "flex";
+    setAmpWin(CURRENT_AMP_WIN);
+  } else if (cat === "margin") {
     modeBar.style.display = "flex";
     const active = document.querySelector("#modeBar .mode-btn.active");
     setMode(active ? active.dataset.mode : "stacked");
@@ -958,6 +1073,9 @@ function handleResize() {
   } else if (CURRENT_CATEGORY === "cp_vs_index") {
     destroyPlots();
     requestAnimationFrame(() => renderCpVsIndex());
+  } else if (CURRENT_CATEGORY === "amp_vix") {
+    destroyPlots();
+    requestAnimationFrame(() => renderAmpVix());
   } else {
     const active = document.querySelector("#modeBar .mode-btn.active");
     if (active) setMode(active.dataset.mode);
@@ -1029,8 +1147,30 @@ async function init() {
     20: futureReturn(twiiArr, 20),
   };
 
+  // amp_vix：振幅 (每日 / 20 日平均) + VIX
+  const twiiAmpD  = allRows.map(x => x.twii_amp_pct ?? null);
+  const tpexAmpD  = allRows.map(x => x.tpex_amp_pct ?? null);
+  const nightAmpD = allRows.map(x => x.night_amp_pct ?? null);
+  // 20 日平均：容許窗內有缺值 (例如最新一天夜盤還沒收)，至少 15 筆才算
+  function rollingMeanLoose(arr, win, minCnt) {
+    const out = new Array(arr.length).fill(null);
+    for (let i = win - 1; i < arr.length; i++) {
+      let sum = 0, cnt = 0;
+      for (let j = i - win + 1; j <= i; j++) if (arr[j] != null) { sum += arr[j]; cnt++; }
+      if (cnt >= minCnt) out[i] = sum / cnt;
+    }
+    return out;
+  }
+  const amp = {
+    1:  { twii: twiiAmpD, tpex: tpexAmpD, night: nightAmpD },
+    20: { twii: rollingMeanLoose(twiiAmpD, 20, 15), tpex: rollingMeanLoose(tpexAmpD, 20, 15),
+          night: rollingMeanLoose(nightAmpD, 20, 15) },
+  };
+
   DATA = {
     xs, twseMargin, tpexMargin, twii, otc,
+    twiiAll: twiiArr, otcAll: allRows.map(x => x.tpex_index_close),
+    amp, vix: allRows.map(x => x.vix ?? null),
     xsAll, stockFut, txFutNet, txClose, basis,
     cpNet, cpNet5d, returnsByHorizon,
     dataMin: xs[0], dataMax: xs[xs.length-1],
@@ -1041,6 +1181,8 @@ async function init() {
     b.addEventListener("click", () => setMode(b.dataset.mode)));
   document.querySelectorAll("#cpHorizonBar .mode-btn").forEach(b =>
     b.addEventListener("click", () => setHorizon(parseInt(b.dataset.horizon))));
+  document.querySelectorAll("#ampModeBar .mode-btn").forEach(b =>
+    b.addEventListener("click", () => setAmpWin(parseInt(b.dataset.amp))));
   document.getElementById("categorySelect").addEventListener("change", (e) =>
     setCategory(e.target.value));
   const chartArea = document.getElementById("chartArea");
@@ -1064,7 +1206,7 @@ async function init() {
   });
 
   const initialCategory = new URLSearchParams(window.location.search).get("category") || "margin";
-  const validCategories = new Set(["margin", "stock_fut", "tx_fut_net", "cp_vs_index"]);
+  const validCategories = new Set(["margin", "stock_fut", "tx_fut_net", "cp_vs_index", "amp_vix"]);
   const category = validCategories.has(initialCategory) ? initialCategory : "margin";
   document.getElementById("categorySelect").value = category;
   setCategory(category);  // default: 融資餘額 (= margin), 顯示 stacked mode

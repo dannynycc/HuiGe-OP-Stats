@@ -10,7 +10,7 @@
 |---|---|---|
 | 主表 | [/](https://dannynycc.github.io/HuiGe-OP-Stats/) | 柴柴 法人部位彙整（每天開盤前看的 6 列總表） |
 | 綜合整理 | [/comprehensive.html](https://dannynycc.github.io/HuiGe-OP-Stats/comprehensive.html) | 歷史總表（每天一列，往回看全部） |
-| 走勢圖 | [/chart.html](https://dannynycc.github.io/HuiGe-OP-Stats/chart.html) | 融資/法人部位 vs 指數的走勢圖 |
+| 走勢圖 | [/chart.html](https://dannynycc.github.io/HuiGe-OP-Stats/chart.html) | 融資/法人部位 vs 指數的走勢圖；v0.12.0 起多一張「每日振幅 + 台指VIX」 |
 
 - **每天自動更新 3 次**（台北 15:00 / 21:00 / 07:00），打開就是最新，不用按任何東西。
 - 主表左上角可選日期，回看任何一天「開盤前」的部位。
@@ -131,6 +131,25 @@ POST body: `queryDate=YYYY/MM/DD&commodityId=&MarketCode=0&queryType=1`
 | `tpex.org.tw/www/zh-tw/afterTrading/marketStats?type=Daily&date=YYYY%2FMM%2FDD&id=&response=json` | UTF-8 JSON |
 | `tpex.org.tw/www/zh-tw/afterTrading/highlight?date=YYYY%2FMM%2FDD&id=&response=json` | UTF-8 JSON (上櫃總市值 + **收市指數** = 上櫃指數收盤, v0.10.42 起) |
 
+### 每日振幅 + 台指 VIX（v0.12.0 起，`app/market_amp.py` + `app/scrapers/market.py`）
+
+> Claude 2026-12-15 10:10 +08:00 新增。
+
+| 來源 | 用途 |
+|---|---|
+| `twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?date=YYYYMM01&response=json` | 加權指數 OHLC（整月） |
+| `tpex.org.tw/www/zh-tw/indexInfo/inx?date=YYYY/MM/01&response=json` | 櫃買指數 OHLC（整月） |
+| `taifex.com.tw/cht/3/futDataDown`（POST，`commodity_id=TX`，取「盤後」） | 台指期近月夜盤 OHLC；參考價 = 收盤價 − 漲跌價（前一日結算價） |
+| `taifex.com.tw/file/taifex/Dailydownload/vix/log2data/YYYYMMnew.txt` | 台指 VIX（取每日 13:45 收盤值；期交所只保留近幾個月） |
+
+- 振幅點數 = 最高 − 最低；振幅% = 點數 ÷ 參考價（指數用前一交易日收盤，夜盤用前一日結算價）。
+- 綜合整理第 D 列的夜盤 = D 日 15:00 開、隔天 05:00 收的那一場（期交所記在隔天），
+  與本 repo「T 日夜盤 = T 15:00 ~ T+1 05:00」一致；隔天 07:00 那班更新後才會有值。
+- 歷史用 `data/market_seed_index.csv`、`data/market_seed_night.csv` 帶入（2019-12 起；
+  VIX 在 2026-08 以前為 XQ 歷史收盤值，與期交所重疊 42 天逐日比對完全相同）。
+  CI 每次跑 `python -m app.market_amp`：載入種子（不覆蓋 DB 既有值）→ 重抓當月＋上月（缺月自動補）。
+- 要更新種子：`python -m app.market_amp --rebuild-seed`。
+
 ### Reference: TWSE 官方休市日曆（驗證用，不入庫）
 - 網頁版：<https://www.twse.com.tw/zh/trading/holiday.html>
 - JSON API：<https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?date=YYYYMMDD&response=json>
@@ -179,6 +198,8 @@ start.bat / stop.bat
 - `mkt_cap_weekly(date PK, twse_mkt_cap_oku, source)` *(v0.9.7 起；TWSE 市值週報 import)*
 - `option_settlement_dates(date, product, contract_month, settlement_price, PK(date,product))` *(v0.10.15 起；TEO 月選結算日)*
 - `refresh_log(id, ts, ok, errors_json)`
+- `index_ohlc(date PK, twii_open/high/low/close, tpex_open/high/low/close, vix, vix_source)` *(v0.12.0 起)*
+- `tx_night(label_date PK, contract, open_, high, low, close, ref)` *(v0.12.0 起；label_date = 期交所記法)*
 
 ## 啟動
 

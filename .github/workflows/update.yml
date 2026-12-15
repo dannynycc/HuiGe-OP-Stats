@@ -62,6 +62,12 @@ jobs:
         run: |
           python -c "from app.refresh import catch_up_refresh; import json; print(json.dumps(catch_up_refresh(), ensure_ascii=False, default=str)[:2000])"
 
+      # Claude 2026-12-15 10:10 +08:00：每日振幅（加權／櫃買／台指期夜盤）＋台指 VIX。
+      # 抓當月＋上月（缺月自動補），歷史由 data/market_seed_*.csv 帶入。失敗不擋後面步驟。
+      - name: 更新振幅 / VIX（market_amp）
+        continue-on-error: true
+        run: python -m app.market_amp
+
       - name: 產生靜態網站到 docs/
         run: python -m scripts.export_static
 

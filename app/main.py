@@ -40,7 +40,14 @@ def api_refresh(date: str | None = None,
         return refresh(date)
     if catch_up:
         from .refresh import catch_up_refresh
-        return catch_up_refresh()
+        out = catch_up_refresh()
+        # Claude 2026-12-15 10:10 +08:00: 本機按 refresh 時順便更新振幅／VIX（失敗不影響主流程）。
+        try:
+            from .market_amp import update as _amp_update
+            out["market_amp"] = _amp_update()
+        except Exception as e:  # noqa: BLE001
+            out["market_amp"] = {"error": repr(e)}
+        return out
     return refresh()
 
 
@@ -152,9 +159,18 @@ def api_comprehensive(response: Response) -> dict[str, Any]:
             "SELECT DISTINCT date FROM option_settlement_dates WHERE product='TEO'"
         )}
 
+    # Claude 2026-12-15 10:10 +08:00: 合併每日振幅（加權／櫃買／夜盤）＋台指 VIX。
+    from .market_amp import amp_by_date
+    amp = amp_by_date()
+    amp_keys = ("twii_amp_pts", "twii_amp_pct", "tpex_amp_pts", "tpex_amp_pct",
+                "night_amp_pts", "night_amp_pct", "night_contract", "vix")
+
     for r in rows:
         r["view_date"] = next_map.get(r["date"])
         r["is_settlement"] = r["date"] in settlement_set
+        a = amp.get(r["date"], {})
+        for k in amp_keys:
+            r[k] = a.get(k)
 
     # last refresh + data_date for header display
     with connect() as con:

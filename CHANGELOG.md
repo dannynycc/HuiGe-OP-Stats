@@ -1,5 +1,23 @@
 # Changelog
 
+## [v0.12.0] - 2026-12-15 10:40
+
+> Claude 2026-12-15 10:40 +08:00
+
+### 新增：每日振幅（加權／櫃買／台指期夜盤）＋台指 VIX
+
+- **綜合整理**：表格最右邊加 7 欄：「每日振幅」加權(點)／加權%／OTC(點)／OTC%／夜盤(點)／夜盤%，
+  「台指VIX」收盤。% 與 VIX 用固定區間色階（振幅 0.5%→綠、2%→黃、3.5%↑→紅；VIX 12→綠、28→黃、45↑→紅），
+  同一個數字永遠同一個顏色。
+- **走勢圖**：下拉選單新增「每日振幅 + 台指VIX」，3 張同步圖：加權指數 ↔ 加權＋夜盤振幅%、
+  OTC 指數 ↔ 櫃買振幅%、加權指數 ↔ VIX；可切「20日平均／每日」；右上角顯示游標所在日數值。
+  網址參數 `chart.html?category=amp_vix` 可直接開。
+- **資料**：新表 `index_ohlc`、`tx_night`；`app/market_amp.py` 每次 CI 更新都跑（`update.yml` 新步驟，
+  `continue-on-error`，失敗不擋原本流程）；歷史種子 `data/market_seed_*.csv`；`/api/comprehensive`
+  每列多 `twii_amp_pts`、`twii_amp_pct`、`tpex_amp_pts`、`tpex_amp_pct`、`night_amp_pts`、
+  `night_amp_pct`、`night_contract`、`vix`。本機 `/api/refresh`（catch-up）也會順便更新。
+- 夜盤歸屬：第 D 列 = D 日 15:00～D+1 05:00 那場（同本 repo 夜盤慣例）。
+
 ## [v0.11.8] - 2026-06-23 17:40
 
 ### 修正：「上次 refresh」時間戳時區錯誤（雲端寫 UTC，顯示像早上 → 誤導成沒更新）

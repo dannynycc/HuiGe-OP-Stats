@@ -180,6 +180,11 @@
       <col style="width:76px">   <!-- O: 上櫃(億元) -->
       <col style="width:78px">   <!-- P: 上市(兆元) max "(134.16)" 8 chars, padding 縮 -->
       <col style="width:78px">   <!-- Q: 上櫃(兆元) -->
+      <!-- Claude 2026-12-15 10:10 +08:00: 每日振幅 (點/%) × 加權/OTC/夜盤 + 台指VIX -->
+      <col style="width:64px"><col style="width:62px">
+      <col style="width:52px"><col style="width:62px">
+      <col style="width:64px"><col style="width:62px">
+      <col style="width:56px">
     </colgroup>
     <thead>
       <!-- R1: group header.
@@ -197,6 +202,8 @@
         <th colspan="2">融資餘額佔市值比</th>
         <th colspan="2">融資餘額</th>
         <th colspan="2">總市值</th>
+        <th colspan="6" title="振幅 = 最高 − 最低；% = 振幅 ÷ 前一日收盤（夜盤 ÷ 前一日結算價）">每日振幅</th>
+        <th title="期交所台指選擇權波動率指數，13:45 收盤值">台指VIX</th>
       </tr>
       <!-- R2: column header (18 cells, full row) — 原始 Excel layout titles -->
       <tr>
@@ -218,10 +225,17 @@
         <th>上櫃(億元)</th>
         <th>上市(兆元)</th>
         <th>上櫃(兆元)</th>
+        <th>加權(點)</th>
+        <th>加權%</th>
+        <th>OTC(點)</th>
+        <th>OTC%</th>
+        <th title="當天 15:00 開～隔天 05:00 收的那場台指期近月夜盤">夜盤(點)</th>
+        <th>夜盤%</th>
+        <th>收盤</th>
       </tr>
     </thead>
     <tbody id="zhBody">
-      <tr><td colspan="18" style="text-align:center;color:var(--muted);padding:30px">(載入中…)</td></tr>
+      <tr><td colspan="25" style="text-align:center;color:var(--muted);padding:30px">(載入中…)</td></tr>
     </tbody>
   </table>
 </div>
@@ -339,6 +353,20 @@ function tdParen2Scale(v, mn, mx) {
   return `<td${cls} style="background:${bg}">${fmtParen2(v)}</td>`;
 }
 
+// Claude 2026-12-15 10:10 +08:00: 振幅 / VIX 欄位。色階用「固定區間」(不隨資料 min/max 浮動)，
+// 同一個數字永遠同一個顏色：振幅% 0.5%→綠、2%→黃、3.5%↑→紅；VIX 12→綠、28→黃、45↑→紅。
+function tdAmpPts(v, digits) {
+  if (v == null) return "<td></td>";
+  return `<td>${v.toLocaleString("en-US", {minimumFractionDigits: digits, maximumFractionDigits: digits})}</td>`;
+}
+function tdFixedScale(v, lo, hi, text) {
+  if (v == null) return "<td></td>";
+  const ratio = Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+  return `<td style="background:${colorScale(ratio)}">${text}</td>`;
+}
+const tdAmpPct = v => tdFixedScale(v, 0.5, 3.5, v == null ? "" : v.toFixed(2) + "%");
+const tdVix    = v => tdFixedScale(v, 12, 45, v == null ? "" : v.toFixed(2));
+
 function syncStickyOffset() {
   // Measure R1 height after render so R2 sticks exactly under it (no gap, no overlap).
   const r1 = document.querySelector("table.zonghe thead tr:nth-child(1) th");
@@ -362,7 +390,7 @@ async function load() {
   const rows = r.rows || [];
   if (!rows.length) {
     document.getElementById("zhBody").innerHTML =
-      `<tr><td colspan="18" style="text-align:center;color:var(--muted);padding:30px">(無資料)</td></tr>`;
+      `<tr><td colspan="25" style="text-align:center;color:var(--muted);padding:30px">(無資料)</td></tr>`;
     return;
   }
   // Reverse (newest first) so latest 日期在最上
@@ -392,6 +420,13 @@ async function load() {
       ${tdAcct(r.tpex_margin_amt_oku)}
       ${tdParen2(r.twse_mkt_cap_chao)}
       ${tdParen2(r.tpex_mkt_cap_chao)}
+      ${tdAmpPts(r.twii_amp_pts, 0)}
+      ${tdAmpPct(r.twii_amp_pct)}
+      ${tdAmpPts(r.tpex_amp_pts, 2)}
+      ${tdAmpPct(r.tpex_amp_pct)}
+      ${tdAmpPts(r.night_amp_pts, 0)}
+      ${tdAmpPct(r.night_amp_pct)}
+      ${tdVix(r.vix)}
     </tr>
   `).join("");
   document.getElementById("zhBody").innerHTML = html;
