@@ -143,6 +143,7 @@
     <option value="cp_vs_index">法人CP合計多空 vs 加權指數漲跌幅</option>
     <option value="amp_vix">每日振幅 + 台指VIX</option>
     <option value="us_fg">美股恐懼貪婪（自算）</option>
+    <option value="us_width">美股寬度（MMTW 快／S5FI 慢）</option>
   </select>
   <span class="muted">走勢圖 · 2020-01-02 ~ today</span>
   <div class="mode-bar" id="modeBar">
@@ -211,6 +212,9 @@ const COLOR = {
   usVix:      "#7c3aed",
   usSafe:     "#0891b2",
   usJunk:     "#d97706",
+  // Claude 2026-12-15 16:40 +08:00: us_width
+  mmtw:       "#2563eb",  // 藍 = 快 MMTW
+  s5fi:       "#7c3aed",  // 紫 = 慢 S5FI
 };
 
 let plots = [];   // 目前活著的 uPlot instances (resize 用)
@@ -905,7 +909,9 @@ function renderTxFutNet() {
 // 左軸 = 指數 (灰/暗色虛線，參照)；右軸 = 振幅% / VIX (實線)。振幅可切「20日平均 / 每日」。
 let CURRENT_AMP_WIN = 20;
 
-function makeMultiRightPanel(container, title, size, xs, left, rights, rightFmt, syncKey) {
+// extra（Claude 2026-12-15 16:40 +08:00，選用）：{ rightRange: [lo, hi], hlines: [{ v, label, color }] }
+//   rightRange 固定右軸範圍；hlines 在右軸畫水平虛線＋右側文字（寬度門檻用）。
+function makeMultiRightPanel(container, title, size, xs, left, rights, rightFmt, syncKey, extra) {
   const panel = document.createElement("div");
   panel.className = "panel";
   if (title) {
@@ -919,7 +925,8 @@ function makeMultiRightPanel(container, title, size, xs, left, rights, rightFmt,
     legend: { show: false },
     cursor: { drag: { x: true, y: false, setScale: true },
               sync: { key: syncKey, setSeries: true, scales: ["x", null] } },
-    scales: { x: { time: true }, left: { auto: true }, right: { auto: true } },
+    scales: { x: { time: true }, left: { auto: true },
+              right: extra?.rightRange ? { auto: false, range: extra.rightRange } : { auto: true } },
     axes: [
       { values: xAxisVals },
       { scale: "left", stroke: left.color, size: 70,
@@ -951,6 +958,29 @@ function makeMultiRightPanel(container, title, size, xs, left, rights, rightFmt,
   };
   pushHook(opts, "ready", u => showAt(u, null));
   pushHook(opts, "setCursor", u => showAt(u, u.cursor.idx));
+  if (extra?.hlines?.length) {
+    pushHook(opts, "draw", u => {
+      const ctx = u.ctx, { left: L, width: W } = u.bbox;
+      ctx.save();
+      ctx.font = `${Math.round(11 * devicePixelRatio)}px sans-serif`;
+      ctx.textAlign = "right"; ctx.textBaseline = "bottom";
+      for (const h of extra.hlines) {
+        const y = Math.round(u.valToPos(h.v, "right", true));
+        ctx.strokeStyle = h.color || "#16a34a"; ctx.lineWidth = devicePixelRatio;
+        ctx.setLineDash([6 * devicePixelRatio, 4 * devicePixelRatio]);
+        ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + W, y); ctx.stroke();
+        if (h.label) {
+          ctx.setLineDash([]);
+          const tw = ctx.measureText(h.label).width, pad = 3 * devicePixelRatio;
+          ctx.fillStyle = "rgba(255,255,255,.85)";
+          ctx.fillRect(L + W - tw - 2 * pad, y - 15 * devicePixelRatio, tw + 2 * pad, 14 * devicePixelRatio);
+          ctx.fillStyle = h.textColor || h.color || "#16a34a";
+          ctx.fillText(h.label, L + W - pad, y - 2 * devicePixelRatio);
+        }
+      }
+      ctx.restore();
+    });
+  }
   const u = new uPlot(opts, [xs, left.data, ...rights.map(r => r.data)], panel);
   attachWheelZoom(u, DATA.dataMinAll, DATA.dataMaxAll);
   plots.push(u);
@@ -1033,6 +1063,35 @@ function setUsPanel(k) {
   requestAnimationFrame(() => renderUsFg());
 }
 
+// ── Category: us_width (Claude 2026-12-15 16:40 +08:00) ──
+// 上 panel：S&P 500 ↔ MMTW（全美股站上 20 日均線比例，快）；下 panel：S&P 500 ↔ S5FI（S&P 500 站上 50 日均線比例，慢）。
+// 每個台股日期放「開盤前最後一個美股交易日」的收盤值。水平線＝常見的情緒門檻。
+const GREED_C = "#0e7490", FEAR_C = "#be123c";
+const WIDTH_LINES = {
+  mmtw: [[85, "85 狂熱"], [75, "75 貪婪"], [25, "25 恐懼"], [15, "15 投降"]],
+  s5fi: [[90, "90 狂歡"], [70, "70 貪婪"], [30, "30 超賣"], [17.5, "17.5 恐懼"], [5, "5 投降"]],
+};
+const widthHlines = k => WIDTH_LINES[k].map(([v, label]) =>
+  ({ v, label, color: "#16a34a", textColor: v >= 50 ? GREED_C : FEAR_C }));
+
+function renderUsWidth() {
+  const area = document.getElementById("chartArea");
+  area.className = "layout-stacked";
+  area.innerHTML = "";
+  const size = getPanelSize("stacked");
+  const left = { data: DATA.us.spx, color: COLOR.spx, label: "S&P 500" };
+  const key = "uswidth_sync";
+  const fmt = v => v.toFixed(1) + "%";
+  makeMultiRightPanel(area,
+    "S&P 500 (左軸, 虛線) ↔ 快：MMTW 全美股站上 20 日均線的家數比例 (右軸 %)",
+    size, DATA.xsAll, left, [{ data: DATA.width.mmtw, color: COLOR.mmtw, label: "MMTW" }], fmt, key,
+    { rightRange: [0, 100], hlines: widthHlines("mmtw") });
+  makeMultiRightPanel(area,
+    "S&P 500 (左軸, 虛線) ↔ 慢：S5FI S&P 500 成分股站上 50 日均線的比例 (右軸 %)",
+    size, DATA.xsAll, left, [{ data: DATA.width.s5fi, color: COLOR.s5fi, label: "S5FI" }], fmt, key,
+    { rightRange: [0, 100], hlines: widthHlines("s5fi") });
+}
+
 const RENDER = {
   stacked:  renderStacked,
   original: renderOriginal,
@@ -1063,6 +1122,7 @@ const LEGENDS = {
   usfg_mom:   [["spx", "S&P 500 (虛)"], ["usFg", "綜合分數"], ["usMom", "動能%"], ["usStr", "強度%"]],
   usfg_brd:   [["spx", "S&P 500 (虛)"], ["usFg", "綜合分數"], ["usBrd", "廣度"]],
   usfg_vix:   [["spx", "S&P 500 (虛)"], ["usFg", "綜合分數"], ["usVix", "VIX"]],
+  us_width:   [["spx", "S&P 500 (虛)"], ["mmtw", "快 MMTW %"], ["s5fi", "慢 S5FI %"]],
   usfg_haven: [["spx", "S&P 500 (虛)"], ["usFg", "綜合分數"], ["usSafe", "避險需求"], ["usJunk", "垃圾債"]],
   cpidx: [
     ["cpNet",      "法人CP 當天 (左軸 細線)"],
@@ -1102,7 +1162,11 @@ function setCategory(cat) {
   cpHorizonBar.style.display = "none";
   document.getElementById("ampModeBar").style.display = "none";
   document.getElementById("usModeBar").style.display = "none";
-  if (cat === "us_fg") {
+  if (cat === "us_width") {
+    destroyPlots();
+    renderLegend("us_width");
+    requestAnimationFrame(() => renderUsWidth());
+  } else if (cat === "us_fg") {
     document.getElementById("usModeBar").style.display = "flex";
     setUsPanel(CURRENT_US);
   } else if (cat === "amp_vix") {
@@ -1141,6 +1205,9 @@ function handleResize() {
   } else if (CURRENT_CATEGORY === "amp_vix") {
     destroyPlots();
     requestAnimationFrame(() => renderAmpVix());
+  } else if (CURRENT_CATEGORY === "us_width") {
+    destroyPlots();
+    requestAnimationFrame(() => renderUsWidth());
   } else if (CURRENT_CATEGORY === "us_fg") {
     destroyPlots();
     requestAnimationFrame(() => renderUsFg());
@@ -1245,6 +1312,7 @@ async function init() {
       brd: allRows.map(x => x.us_breadth ?? null), vix: allRows.map(x => x.us_vix ?? null),
       safe: allRows.map(x => x.us_safe_pp ?? null), junk: allRows.map(x => x.us_junk_pp ?? null),
     },
+    width: { mmtw: allRows.map(x => x.us_mmtw ?? null), s5fi: allRows.map(x => x.us_s5fi ?? null) },
     xsAll, stockFut, txFutNet, txClose, basis,
     cpNet, cpNet5d, returnsByHorizon,
     dataMin: xs[0], dataMax: xs[xs.length-1],
@@ -1282,7 +1350,7 @@ async function init() {
   });
 
   const initialCategory = new URLSearchParams(window.location.search).get("category") || "margin";
-  const validCategories = new Set(["margin", "stock_fut", "tx_fut_net", "cp_vs_index", "amp_vix", "us_fg"]);
+  const validCategories = new Set(["margin", "stock_fut", "tx_fut_net", "cp_vs_index", "amp_vix", "us_fg", "us_width"]);
   const category = validCategories.has(initialCategory) ? initialCategory : "margin";
   document.getElementById("categorySelect").value = category;
   setCategory(category);  // default: 融資餘額 (= margin), 顯示 stacked mode
